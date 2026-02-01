@@ -39,7 +39,7 @@ export function InsightsPanel() {
     const cat = getCategoryById(stats.highestExpenseCategory);
     const amount = stats.categoryBreakdown[stats.highestExpenseCategory]?.total || 0;
     allInsights.push(
-      `${cat?.name || stats.highestExpenseCategory} is your biggest expense at $${amount.toFixed(0)}`
+      `${cat?.name || stats.highestExpenseCategory} is your biggest expense at ₹${amount.toFixed(0)}`
     );
   }
 

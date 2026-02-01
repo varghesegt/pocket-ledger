@@ -153,9 +153,9 @@ export function AddTransactionModal() {
               Amount
             </label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl text-muted-foreground">
-                $
-              </span>
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl text-muted-foreground">
+              ₹
+            </span>
               <input
                 type="number"
                 value={amount}
