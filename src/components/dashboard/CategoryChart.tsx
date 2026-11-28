@@ -4,35 +4,41 @@ import { useApp } from '@/contexts/AppContext';
 import { getCategoryById } from '@/lib/categories';
 
 export function CategoryChart() {
-  const { stats, loading } = useApp();
+  const { stats, loading, allCategories, formatMoney } = useApp();
 
   const chartData = useMemo(() => {
-    return Object.entries(stats.categoryBreakdown)
+    const sorted = Object.entries(stats.categoryBreakdown)
       .map(([category, data]) => {
-        const cat = getCategoryById(category);
+        const cat = getCategoryById(category, allCategories);
         return {
           name: cat?.name || category,
           value: data.total,
           color: cat?.color || 'hsl(var(--muted-foreground))',
         };
       })
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 6);
-  }, [stats.categoryBreakdown]);
+      .sort((a, b) => b.value - a.value);
 
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-    }).format(value);
-  };
+    if (sorted.length <= 6) {
+      return sorted;
+    }
+
+    const top = sorted.slice(0, 5);
+    const remainderValue = sorted.slice(5).reduce((sum, item) => sum + item.value, 0);
+    return [
+      ...top,
+      {
+        name: 'Other Categories',
+        value: remainderValue,
+        color: 'hsl(var(--muted-foreground))',
+      },
+    ];
+  }, [stats.categoryBreakdown, allCategories]);
 
   if (loading) {
     return (
-      <div className="glass-card rounded-2xl p-6">
-        <div className="h-6 w-32 bg-muted rounded mb-4 animate-pulse" />
-        <div className="h-[250px] flex items-center justify-center">
+      <div className="glass-card rounded-2xl p-5 md:p-6">
+        <div className="h-6 w-36 bg-muted rounded mb-4 animate-pulse" />
+        <div className="h-[240px] flex items-center justify-center">
           <div className="w-40 h-40 rounded-full bg-muted animate-pulse" />
         </div>
       </div>
@@ -41,12 +47,13 @@ export function CategoryChart() {
 
   if (chartData.length === 0) {
     return (
-      <div className="glass-card rounded-2xl p-6">
-        <h3 className="text-lg font-semibold mb-4">Spending by Category</h3>
-        <div className="h-[250px] flex items-center justify-center">
-          <p className="text-muted-foreground text-center">
-            No expenses recorded this month.<br />
-            Add some transactions to see the breakdown.
+      <div className="glass-card rounded-2xl p-5 md:p-6">
+        <h3 className="text-base md:text-lg font-semibold mb-4">Spending by Category</h3>
+        <div className="h-[220px] flex items-center justify-center">
+          <p className="text-sm text-muted-foreground text-center">
+            No expenses recorded this month.
+            <br />
+            Log a transaction to see your category split.
           </p>
         </div>
       </div>
@@ -54,38 +61,39 @@ export function CategoryChart() {
   }
 
   return (
-    <div className="glass-card rounded-2xl p-6 opacity-0 animate-fade-in stagger-2">
-      <h3 className="text-lg font-semibold mb-4">Spending by Category</h3>
-      <div className="h-[280px]">
+    <div className="glass-card rounded-2xl p-5 md:p-6">
+      <h3 className="text-base md:text-lg font-semibold mb-3">Spending by Category</h3>
+      <div className="h-[270px]">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
               data={chartData}
               cx="50%"
-              cy="45%"
-              innerRadius={50}
-              outerRadius={90}
+              cy="44%"
+              innerRadius={48}
+              outerRadius={84}
               paddingAngle={3}
               dataKey="value"
             >
               {chartData.map((entry, index) => (
-                <Cell 
-                  key={`cell-${index}`} 
+                <Cell
+                  key={`cell-${index}`}
                   fill={entry.color}
-                  className="transition-all duration-200 hover:opacity-80"
+                  className="transition-opacity duration-150 hover:opacity-80"
                   stroke="transparent"
                 />
               ))}
             </Pie>
             <Tooltip
-              formatter={(value: number) => formatCurrency(value)}
+              formatter={(value: number) => formatMoney(value)}
               contentStyle={{
                 backgroundColor: 'hsl(var(--popover))',
                 border: '1px solid hsl(var(--border))',
                 borderRadius: '12px',
                 padding: '8px 12px',
+                color: 'hsl(var(--popover-foreground))',
               }}
-              labelStyle={{ color: 'hsl(var(--foreground))' }}
+              itemStyle={{ color: 'hsl(var(--popover-foreground))' }}
             />
             <Legend
               layout="horizontal"

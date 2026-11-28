@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { format, parse, addMonths, subMonths } from 'date-fns';
+import { ChevronDown, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
+import { format, addMonths, subMonths } from 'date-fns';
 import { useApp } from '@/contexts/AppContext';
 import { cn } from '@/lib/utils';
+import { getCurrentMonthKey, parseMonthKey } from '@/lib/format';
 
 export function MonthSelector() {
   const { selectedMonth, setSelectedMonth, availableMonths } = useApp();
   const [isOpen, setIsOpen] = useState(false);
 
-  const currentDate = parse(selectedMonth, 'yyyy-MM', new Date());
+  const currentDate = parseMonthKey(selectedMonth);
+  const currentMonthKey = getCurrentMonthKey();
+  const maxFutureMonth = format(addMonths(parseMonthKey(currentMonthKey), 12), 'yyyy-MM');
 
   const handlePrevMonth = () => {
     const prevMonth = subMonths(currentDate, 1);
@@ -16,80 +19,92 @@ export function MonthSelector() {
   };
 
   const handleNextMonth = () => {
-    const nextMonth = addMonths(currentDate, 1);
-    const now = new Date();
-    const maxMonth = format(now, 'yyyy-MM');
-    const nextMonthStr = format(nextMonth, 'yyyy-MM');
-    
-    if (nextMonthStr <= maxMonth) {
+    const nextMonthStr = format(addMonths(currentDate, 1), 'yyyy-MM');
+    if (nextMonthStr <= maxFutureMonth) {
       setSelectedMonth(nextMonthStr);
     }
   };
 
-  const isNextDisabled = () => {
-    const now = new Date();
-    const maxMonth = format(now, 'yyyy-MM');
-    return selectedMonth >= maxMonth;
-  };
+  const isNextDisabled = selectedMonth >= maxFutureMonth;
+  const isNotCurrentMonth = selectedMonth !== currentMonthKey;
 
   return (
-    <div className="flex items-center gap-2">
-      <button
-        onClick={handlePrevMonth}
-        className="p-2 rounded-lg hover:bg-secondary transition-colors"
-      >
-        <ChevronLeft className="w-5 h-5" />
-      </button>
-
-      <div className="relative">
+    <div className="flex items-center gap-1.5 flex-wrap">
+      {isNotCurrentMonth && (
         <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-secondary hover:bg-secondary/80 transition-colors font-medium"
+          type="button"
+          onClick={() => setSelectedMonth(currentMonthKey)}
+          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 transition-colors text-xs font-medium min-h-[40px]"
+          title="Jump to current month"
         >
-          {format(currentDate, 'MMMM yyyy')}
-          <ChevronDown className={cn('w-4 h-4 transition-transform', isOpen && 'rotate-180')} />
+          <Calendar className="w-3.5 h-3.5" />
+          Today
+        </button>
+      )}
+
+      <div className="flex items-center gap-1 bg-secondary/70 rounded-xl p-1">
+        <button
+          type="button"
+          onClick={handlePrevMonth}
+          aria-label="Previous month"
+          className="p-2 rounded-lg hover:bg-background/80 transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
+        >
+          <ChevronLeft className="w-4 h-4" />
         </button>
 
-        {isOpen && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-            <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-50 bg-popover border border-border rounded-xl shadow-xl p-2 min-w-[180px] max-h-[300px] overflow-y-auto">
-              {availableMonths.length > 0 ? (
-                availableMonths.map((month) => {
-                  const monthDate = parse(month, 'yyyy-MM', new Date());
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-background/80 transition-colors font-medium text-sm whitespace-nowrap min-h-[36px]"
+          >
+            {format(currentDate, 'MMM yyyy')}
+            <ChevronDown className={cn('w-3.5 h-3.5 transition-transform', isOpen && 'rotate-180')} />
+          </button>
+
+          {isOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
+              <div className="absolute top-full right-0 md:left-1/2 md:-translate-x-1/2 mt-2 z-50 bg-popover border border-border rounded-xl shadow-xl p-1.5 min-w-[180px] max-h-[280px] overflow-y-auto">
+                {availableMonths.map((month) => {
+                  const monthDate = parseMonthKey(month);
                   return (
                     <button
                       key={month}
+                      type="button"
                       onClick={() => {
                         setSelectedMonth(month);
                         setIsOpen(false);
                       }}
                       className={cn(
-                        'w-full text-left px-3 py-2 rounded-lg transition-colors',
+                        'w-full text-left px-3 py-2 rounded-lg text-sm transition-colors flex items-center justify-between',
                         month === selectedMonth
-                          ? 'bg-primary text-primary-foreground'
+                          ? 'bg-primary text-primary-foreground font-medium'
                           : 'hover:bg-secondary'
                       )}
                     >
-                      {format(monthDate, 'MMMM yyyy')}
+                      <span>{format(monthDate, 'MMMM yyyy')}</span>
+                      {month === currentMonthKey && month !== selectedMonth && (
+                        <span className="text-[10px] uppercase tracking-wide text-primary font-semibold">Now</span>
+                      )}
                     </button>
                   );
-                })
-              ) : (
-                <p className="text-sm text-muted-foreground px-3 py-2">No data available</p>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+                })}
+              </div>
+            </>
+          )}
+        </div>
 
-      <button
-        onClick={handleNextMonth}
-        disabled={isNextDisabled()}
-        className="p-2 rounded-lg hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <ChevronRight className="w-5 h-5" />
-      </button>
+        <button
+          type="button"
+          onClick={handleNextMonth}
+          disabled={isNextDisabled}
+          aria-label="Next month"
+          className="p-2 rounded-lg hover:bg-background/80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed min-h-[36px] min-w-[36px] flex items-center justify-center"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
     </div>
   );
 }

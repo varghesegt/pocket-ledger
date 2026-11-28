@@ -1,164 +1,313 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { format, subMonths } from 'date-fns';
 import {
   Transaction,
+  BudgetSettings,
+  UserPreferences,
+  RecurringRule,
+  DEFAULT_PREFERENCES,
+  DEFAULT_BUDGET_SETTINGS,
   getAllTransactions,
-  getTransactionsByMonth,
+  getAllRecurringRules,
+  getUserPreferences,
+  getBudgetSettings,
+  getCustomCategories,
+  saveUserPreferences,
+  saveBudgetSettings,
+  saveCustomCategories,
   addTransaction as dbAddTransaction,
   updateTransaction as dbUpdateTransaction,
+  restoreTransaction as dbRestoreTransaction,
   deleteTransaction as dbDeleteTransaction,
+  addRecurringRule as dbAddRecurringRule,
+  updateRecurringRule as dbUpdateRecurringRule,
+  deleteRecurringRule as dbDeleteRecurringRule,
 } from '@/lib/db';
+import { Category, CustomCategoryDef, resolveCategories } from '@/lib/categories';
+import {
+  computeMonthlyStats,
+  computeOverallStats,
+  computeDueRecurring,
+  advanceNextDueDate,
+  generateInsights,
+  InsightItem,
+  MonthlyStats,
+  OverallStats,
+} from '@/lib/finance';
+import { getCurrentMonthKey, getTodayDateKey, parseMonthKey } from '@/lib/format';
 
-export interface MonthlyStats {
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-  savingsPercentage: number;
-  transactionCount: number;
-  categoryBreakdown: Record<string, { total: number; count: number }>;
-  highestExpenseCategory: string | null;
-  lowestExpenseCategory: string | null;
-}
+export type { MonthlyStats, OverallStats, InsightItem };
 
 export function useTransactions(selectedMonth?: string) {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const [budgetSettings, setBudgetSettings] = useState<BudgetSettings>(DEFAULT_BUDGET_SETTINGS);
+  const [customCategoryDefs, setCustomCategoryDefs] = useState<CustomCategoryDef[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const currentMonth = useMemo(() => {
-    if (selectedMonth) return selectedMonth;
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return selectedMonth || getCurrentMonthKey();
   }, [selectedMonth]);
 
-  const loadTransactions = useCallback(async () => {
+  const previousMonth = useMemo(() => {
+    return format(subMonths(parseMonthKey(currentMonth), 1), 'yyyy-MM');
+  }, [currentMonth]);
+
+  const loadAll = useCallback(async () => {
     try {
       setLoading(true);
-      const [monthlyData, allData] = await Promise.all([
-        getTransactionsByMonth(currentMonth),
+      const [allData, rules, prefs, budgets, customCats] = await Promise.all([
         getAllTransactions(),
+        getAllRecurringRules(),
+        getUserPreferences(),
+        getBudgetSettings(),
+        getCustomCategories(),
       ]);
-      setTransactions(monthlyData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-      setAllTransactions(allData.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+
+      const sorted = [...allData].sort((a, b) => {
+        const dateCmp = b.date.localeCompare(a.date);
+        return dateCmp !== 0 ? dateCmp : b.createdAt.localeCompare(a.createdAt);
+      });
+
+      setAllTransactions(sorted);
+      setRecurringRules(rules.sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate)));
+      setPreferences(prefs);
+      setBudgetSettings(budgets);
+      setCustomCategoryDefs(customCats);
       setError(null);
     } catch (err) {
-      setError('Failed to load transactions');
+      setError('Failed to load ledger data');
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, [currentMonth]);
+  }, []);
 
   useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+    loadAll();
+  }, [loadAll]);
 
-  const addTransaction = useCallback(async (data: Omit<Transaction, 'id' | 'month' | 'createdAt'>) => {
-    try {
-      const newTransaction = await dbAddTransaction(data);
-      await loadTransactions();
-      return newTransaction;
-    } catch (err) {
-      setError('Failed to add transaction');
-      throw err;
-    }
-  }, [loadTransactions]);
+  const transactions = useMemo(
+    () => allTransactions.filter((t) => t.month === currentMonth),
+    [allTransactions, currentMonth]
+  );
 
-  const updateTransaction = useCallback(async (transaction: Transaction) => {
-    try {
-      const updated = await dbUpdateTransaction(transaction);
-      await loadTransactions();
-      return updated;
-    } catch (err) {
-      setError('Failed to update transaction');
-      throw err;
-    }
-  }, [loadTransactions]);
+  const prevMonthTransactions = useMemo(
+    () => allTransactions.filter((t) => t.month === previousMonth),
+    [allTransactions, previousMonth]
+  );
 
-  const deleteTransaction = useCallback(async (id: string) => {
-    try {
-      await dbDeleteTransaction(id);
-      await loadTransactions();
-    } catch (err) {
-      setError('Failed to delete transaction');
-      throw err;
-    }
-  }, [loadTransactions]);
+  const allCategories: Category[] = useMemo(
+    () => resolveCategories(customCategoryDefs),
+    [customCategoryDefs]
+  );
 
-  const stats: MonthlyStats = useMemo(() => {
-    const income = transactions.filter(t => t.type === 'income');
-    const expenses = transactions.filter(t => t.type === 'expense');
-    
-    const totalIncome = income.reduce((sum, t) => sum + t.amount, 0);
-    const totalExpense = expenses.reduce((sum, t) => sum + t.amount, 0);
-    const balance = totalIncome - totalExpense;
-    const savingsPercentage = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
-
-    // Category breakdown for expenses
-    const categoryBreakdown: Record<string, { total: number; count: number }> = {};
-    expenses.forEach(t => {
-      if (!categoryBreakdown[t.category]) {
-        categoryBreakdown[t.category] = { total: 0, count: 0 };
+  const addTransaction = useCallback(
+    async (data: Omit<Transaction, 'id' | 'month' | 'createdAt'>) => {
+      try {
+        const newTransaction = await dbAddTransaction(data);
+        await loadAll();
+        return newTransaction;
+      } catch (err) {
+        setError('Failed to add transaction');
+        throw err;
       }
-      categoryBreakdown[t.category].total += t.amount;
-      categoryBreakdown[t.category].count++;
-    });
+    },
+    [loadAll]
+  );
 
-    // Find highest and lowest expense categories
-    const sortedCategories = Object.entries(categoryBreakdown).sort((a, b) => b[1].total - a[1].total);
-    const highestExpenseCategory = sortedCategories[0]?.[0] || null;
-    const lowestExpenseCategory = sortedCategories.length > 1 ? sortedCategories[sortedCategories.length - 1][0] : null;
+  const updateTransaction = useCallback(
+    async (transaction: Transaction) => {
+      try {
+        const updated = await dbUpdateTransaction(transaction);
+        await loadAll();
+        return updated;
+      } catch (err) {
+        setError('Failed to update transaction');
+        throw err;
+      }
+    },
+    [loadAll]
+  );
 
-    return {
-      totalIncome,
-      totalExpense,
-      balance,
-      savingsPercentage,
-      transactionCount: transactions.length,
-      categoryBreakdown,
-      highestExpenseCategory,
-      lowestExpenseCategory,
-    };
-  }, [transactions]);
+  const deleteTransaction = useCallback(
+    async (id: string) => {
+      try {
+        await dbDeleteTransaction(id);
+        await loadAll();
+      } catch (err) {
+        setError('Failed to delete transaction');
+        throw err;
+      }
+    },
+    [loadAll]
+  );
 
-  const insights = useMemo(() => {
-    const messages: string[] = [];
-    
-    if (stats.highestExpenseCategory) {
-      messages.push(`You spent most on ${stats.highestExpenseCategory} this month`);
-    }
-    
-    if (stats.savingsPercentage > 30) {
-      messages.push(`Great job! You're saving ${stats.savingsPercentage.toFixed(0)}% of your income`);
-    } else if (stats.savingsPercentage < 10 && stats.totalIncome > 0) {
-      messages.push(`Your savings are low at ${stats.savingsPercentage.toFixed(0)}%. Consider reducing expenses`);
-    }
-    
-    if (stats.balance < 0) {
-      messages.push(`Warning: You're spending more than you earn this month`);
-    }
+  const restoreTransaction = useCallback(
+    async (transaction: Transaction) => {
+      try {
+        const restored = await dbRestoreTransaction(transaction);
+        await loadAll();
+        return restored;
+      } catch (err) {
+        setError('Failed to restore transaction');
+        throw err;
+      }
+    },
+    [loadAll]
+  );
 
-    return messages;
-  }, [stats]);
+  const updatePreferences = useCallback(
+    async (patch: Partial<UserPreferences>) => {
+      const next = { ...preferences, ...patch };
+      setPreferences(next);
+      await saveUserPreferences(next);
+    },
+    [preferences]
+  );
+
+  const updateBudgetSettings = useCallback(
+    async (next: BudgetSettings) => {
+      setBudgetSettings(next);
+      await saveBudgetSettings(next);
+    },
+    []
+  );
+
+  const addCustomCategory = useCallback(
+    async (def: Omit<CustomCategoryDef, 'id'>) => {
+      const slug = def.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const id = `custom-${slug || 'cat'}-${Date.now().toString(36)}`;
+      const next = [...customCategoryDefs, { ...def, id }];
+      setCustomCategoryDefs(next);
+      await saveCustomCategories(next);
+      return id;
+    },
+    [customCategoryDefs]
+  );
+
+  const deleteCustomCategory = useCallback(
+    async (id: string) => {
+      const next = customCategoryDefs.filter((c) => c.id !== id);
+      setCustomCategoryDefs(next);
+      await saveCustomCategories(next);
+    },
+    [customCategoryDefs]
+  );
+
+  const addRecurringRule = useCallback(
+    async (rule: Omit<RecurringRule, 'id' | 'createdAt'>) => {
+      const created = await dbAddRecurringRule(rule);
+      await loadAll();
+      return created;
+    },
+    [loadAll]
+  );
+
+  const updateRecurringRule = useCallback(
+    async (rule: RecurringRule) => {
+      const updated = await dbUpdateRecurringRule(rule);
+      await loadAll();
+      return updated;
+    },
+    [loadAll]
+  );
+
+  const deleteRecurringRule = useCallback(
+    async (id: string) => {
+      await dbDeleteRecurringRule(id);
+      await loadAll();
+    },
+    [loadAll]
+  );
+
+  const logDueRecurring = useCallback(
+    async (rule: RecurringRule, skip = false) => {
+      if (!skip) {
+        await dbAddTransaction({
+          type: rule.type,
+          amount: rule.amount,
+          category: rule.category,
+          paymentMethod: rule.paymentMethod,
+          note: rule.note || 'Recurring entry',
+          date: rule.nextDueDate,
+          recurringId: rule.id,
+        });
+      }
+      const nextDueDate = advanceNextDueDate(rule.nextDueDate, rule.frequency);
+      await dbUpdateRecurringRule({ ...rule, nextDueDate });
+      await loadAll();
+    },
+    [loadAll]
+  );
+
+  const dueRecurring = useMemo(
+    () => computeDueRecurring(recurringRules, getTodayDateKey()),
+    [recurringRules]
+  );
+
+  const stats: MonthlyStats = useMemo(
+    () => computeMonthlyStats(transactions, prevMonthTransactions, currentMonth),
+    [transactions, prevMonthTransactions, currentMonth]
+  );
+
+  const overallStats: OverallStats = useMemo(
+    () => computeOverallStats(allTransactions),
+    [allTransactions]
+  );
+
+  const insights: InsightItem[] = useMemo(
+    () =>
+      generateInsights(
+        stats,
+        budgetSettings,
+        allCategories,
+        preferences.currency,
+        preferences.hideBalances
+      ),
+    [stats, budgetSettings, allCategories, preferences.currency, preferences.hideBalances]
+  );
 
   const availableMonths = useMemo(() => {
-    const months = new Set<string>();
-    allTransactions.forEach(t => months.add(t.month));
+    const months = new Set<string>([getCurrentMonthKey()]);
+    allTransactions.forEach((t) => months.add(t.month));
     return Array.from(months).sort().reverse();
   }, [allTransactions]);
 
   return {
     transactions,
+    prevMonthTransactions,
     allTransactions,
     loading,
     error,
     stats,
+    overallStats,
     insights,
     currentMonth,
     availableMonths,
+    preferences,
+    updatePreferences,
+    budgetSettings,
+    updateBudgetSettings,
+    customCategoryDefs,
+    allCategories,
+    addCustomCategory,
+    deleteCustomCategory,
+    recurringRules,
+    dueRecurring,
+    addRecurringRule,
+    updateRecurringRule,
+    deleteRecurringRule,
+    logDueRecurring,
     addTransaction,
     updateTransaction,
     deleteTransaction,
-    refresh: loadTransactions,
+    restoreTransaction,
+    refresh: loadAll,
   };
 }

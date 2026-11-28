@@ -1,44 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useCallback } from 'react';
 
-type Theme = 'light' | 'dark' | 'system';
+export type Theme = 'light';
+
+export function applyThemeToDocument(_theme: Theme = 'light') {
+  if (typeof window === 'undefined') return;
+  const root = window.document.documentElement;
+  root.classList.remove('dark');
+  root.classList.add('light');
+}
+
+export function getStoredTheme(): Theme {
+  return 'light';
+}
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => {
+  const theme: Theme = 'light';
+
+  const setTheme = useCallback((_next: Theme) => {
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('theme') as Theme;
-      return stored || 'dark';
+      localStorage.setItem('theme', 'light');
+      applyThemeToDocument('light');
     }
-    return 'dark';
-  });
+  }, []);
 
   useEffect(() => {
-    const root = window.document.documentElement;
-    
-    const applyTheme = (newTheme: Theme) => {
-      root.classList.remove('light', 'dark');
-      
-      if (newTheme === 'system') {
-        const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        root.classList.add(systemTheme);
-      } else {
-        root.classList.add(newTheme);
-      }
-    };
-
-    applyTheme(theme);
-    localStorage.setItem('theme', theme);
-
-    // Listen for system theme changes
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = () => {
-      if (theme === 'system') {
-        applyTheme('system');
-      }
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme]);
+    applyThemeToDocument('light');
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('theme', 'light');
+    }
+  }, []);
 
   return { theme, setTheme };
 }

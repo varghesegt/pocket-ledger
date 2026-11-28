@@ -1,10 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="url(#gradient)"/>
-  <path d="M24 14a2.5 2.5 0 0 0-2.5-2.5H18a3.5 3.5 0 1 1-7 0H6.5A2.5 2.5 0 0 0 4 14m20 0v7a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 4 21v-7m20 0V11M4 14v-3m20 0a2.5 2.5 0 0 0-2.5-2.5h-15A2.5 2.5 0 0 0 4 8m20 3V8M4 11V8" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="gradient" x1="0" y1="0" x2="32" y2="32">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#059669"/>
+    <linearGradient id="bgGrad" x1="40" y1="24" x2="472" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="55%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="120" y1="128" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#ECFDF5" />
+    </linearGradient>
+    <linearGradient id="flapGrad" x1="270" y1="220" x2="408" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#1E293B" />
     </linearGradient>
   </defs>
+
+  <!-- Rounded App Tile -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bgGrad)" />
+  <rect x="16" y="16" width="480" height="480" rx="112" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="6" />
+
+  <!-- Back Ledger Card Tab -->
+  <rect x="128" y="114" width="232" height="96" rx="28" fill="#A7F3D0" fill-opacity="0.92" />
+  <rect x="156" y="138" width="96" height="14" rx="7" fill="#047857" fill-opacity="0.35" />
+
+  <!-- Main Wallet / Ledger Body -->
+  <rect x="104" y="156" width="304" height="236" rx="44" fill="url(#cardGrad)" />
+
+  <!-- Subtle Ledger Lines -->
+  <rect x="142" y="206" width="112" height="18" rx="9" fill="#059669" fill-opacity="0.18" />
+  <rect x="142" y="242" width="84" height="14" rx="7" fill="#059669" fill-opacity="0.14" />
+  <rect x="142" y="324" width="144" height="16" rx="8" fill="#059669" fill-opacity="0.14" />
+
+  <!-- Clasp / Flap on Right -->
+  <rect x="278" y="232" width="144" height="84" rx="28" fill="url(#flapGrad)" />
+  <circle cx="322" cy="274" r="16" fill="#34D399" />
+  <circle cx="322" cy="274" r="7" fill="#FFFFFF" />
 </svg>
